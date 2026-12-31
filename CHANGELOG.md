@@ -1,8 +1,12 @@
 # Changelog
 
-Notable changes to New Year Card are documented here. Version numbers follow `package.json`.
+Notable changes to New Year's Card are documented here. Version numbers follow `package.json`.
 
 ## 1.1.1
+
+### Changed
+
+- Renamed the card to **New Year's Card** in the card picker, Marketplace metadata, documentation, and demo. Existing YAML identifiers and resource filenames remain compatible.
 
 ### Fixed
 

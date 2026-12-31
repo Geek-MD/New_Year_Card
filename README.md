@@ -1,4 +1,4 @@
-[![Geek-MD - New Year Card](https://img.shields.io/static/v1?label=Geek-MD&message=New%20Year%20Card&color=blue&logo=github)](https://github.com/Geek-MD/New_Year_Card)
+[![Geek-MD - New Year's Card](https://img.shields.io/static/v1?label=Geek-MD&message=New%20Year%27s%20Card&color=blue&logo=github)](https://github.com/Geek-MD/New_Year_Card)
 [![Stars](https://img.shields.io/github/stars/Geek-MD/New_Year_Card?style=social)](https://github.com/Geek-MD/New_Year_Card)
 [![Forks](https://img.shields.io/github/forks/Geek-MD/New_Year_Card?style=social)](https://github.com/Geek-MD/New_Year_Card)
 
@@ -12,10 +12,10 @@
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 
 <!-- ha-marketplace:exclude-start -->
-[![Open your Home Assistant instance and open New Year Card in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Geek-MD&repository=New_Year_Card&category=plugin)
+[![Open your Home Assistant instance and open New Year's Card in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Geek-MD&repository=New_Year_Card&category=plugin)
 <!-- ha-marketplace:exclude-end -->
 
-# New Year Card
+# New Year's Card
 
 Current card version: **1.1.1**.
 
@@ -29,7 +29,7 @@ See the [changelog](CHANGELOG.md) for release notes.
 
 ## 🛠 Installation
 
-New Year Card is a **Dashboard** repository (`plugin`), with no backend integration to install. Marketplace groups custom cards under **Dashboard** (shown as **Panel de control** in Spanish); there is no separate **Card** repository type. Installing it adds the card resource, not an entire dashboard.
+New Year's Card is a **Dashboard** repository (`plugin`), with no backend integration to install. Marketplace groups custom cards under **Dashboard** (shown as **Panel de control** in Spanish); there is no separate **Card** repository type. Installing it adds the card resource, not an entire dashboard.
 
 <!-- ha-marketplace:exclude-start -->
 
@@ -39,7 +39,7 @@ Marketplace is built into Home Assistant and replaces HACS. This repository is c
 
 1. Open the **Marketplace** badge above, or go to **Settings → Marketplace → Add from link**.
 2. Enter `https://github.com/Geek-MD/New_Year_Card` and choose **Dashboard** if asked. Connect your GitHub account if Home Assistant requests it for custom repositories.
-3. Open **New Year Card**, select **Install**, and confirm the version.
+3. Open **New Year's Card**, select **Install**, and confirm the version.
 4. Reload your browser. Marketplace installs the module, catalog, and photographs under `/config/www/community/New_Year_Card/` and normally registers the dashboard resource automatically.
 5. Add a manual card with the YAML shown below. No city or language settings are needed.
 
@@ -50,7 +50,7 @@ If you manage dashboard resources in YAML, add the module yourself under `lovela
 ```yaml
 lovelace:
   resources:
-    - url: /local/community/New_Year_Card/New_Year_Card.js?v=3
+    - url: /local/community/New_Year_Card/New_Year_Card.js?v=4
       type: module
 ```
 
@@ -59,7 +59,7 @@ For future GitHub releases, `release/New_Year_Card.zip` is the Marketplace archi
 ### Option 2: Legacy HACS (Home Assistant 2026.10 or older)
 
 1. In HACS, open **Custom repositories**, add `https://github.com/Geek-MD/New_Year_Card`, and select **Dashboard** (called **Lovelace** or **Plugin** in some versions).
-2. Install **New Year Card** and reload the browser.
+2. Install **New Year's Card** and reload the browser.
 3. Verify that `/hacsfiles/New_Year_Card/New_Year_Card.js` is registered as a **JavaScript Module**. Add it under dashboard Resources if it is missing.
 4. Add the manual card shown below.
 
@@ -68,7 +68,7 @@ Legacy HACS uses `dist/`, including the nested catalog images. Marketplace repla
 ### Option 3: Manual installation
 
 1. Extract `release/new-year-card-local.zip` and copy the entire `new-year-card` folder to `/config/www/new-year-card` in HA.
-2. Under **Settings → Dashboards → Resources**, register `/local/new-year-card/new-year-card.js?v=3` as a **JavaScript Module**. When updating an existing installation, also change this version number and reload the dashboard to refresh the catalog and photo caches. You may need to enable advanced mode in your profile to see Resources.
+2. Under **Settings → Dashboards → Resources**, register `/local/new-year-card/new-year-card.js?v=4` as a **JavaScript Module**. When updating an existing installation, also change this version number and reload the dashboard to refresh the catalog and photo caches. You may need to enable advanced mode in your profile to see Resources.
 3. Reload your browser and add the card shown below.
 
 <!-- ha-marketplace:exclude-end -->

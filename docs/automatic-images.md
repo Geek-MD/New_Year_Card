@@ -1,6 +1,6 @@
 # Historical image-search experiments
 
-The installed New Year Card uses its bundled city catalog. It does not run a Google search, start a Python service, or install a Home Assistant backend integration.
+The installed New Year's Card uses its bundled city catalog. It does not run a Google search, start a Python service, or install a Home Assistant backend integration.
 
 An earlier experiment used `image_service.py` to parse Google Images HTML and resolve a nearby city using GeoNames. A separate authenticated HA bridge exposed `/api/new_year_card/background`. That bridge was never verified as a working Google image source in a live HA instance. Google returned JavaScript-required HTML without extractable original image URLs during the recorded trial.
 
