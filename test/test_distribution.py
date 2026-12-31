@@ -8,6 +8,15 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class DistributionTests(unittest.TestCase):
+    def test_repository_does_not_advertise_a_backend_integration(self):
+        # Marketplace probes all categories; a custom_components manifest
+        # makes this frontend repository appear as a second installable type.
+        self.assertFalse((ROOT / 'custom_components').exists())
+        manifest = json.loads((ROOT / 'hacs.json').read_text())
+        self.assertFalse(manifest.get('content_in_root', False))
+        self.assertTrue((ROOT / 'dist' / manifest['filename']).is_file())
+        self.assertTrue(manifest['filename'].endswith('.js'))
+
     def test_marketplace_directory_contains_the_card_and_its_local_resources(self):
         manifest = json.loads((ROOT / 'hacs.json').read_text())
         self.assertFalse(manifest.get('content_in_root', False))

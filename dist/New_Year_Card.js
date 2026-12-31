@@ -1,4 +1,4 @@
-/* New Year Card — standalone Home Assistant dashboard resource. */
+/* New Year's Card — standalone Home Assistant dashboard resource. */
 export const TRANSLATIONS = {
   es: { before: 'Faltan {time} para el Año Nuevo', happy: 'Feliz Año Nuevo', units: ['días', 'horas', 'minutos', 'segundos'], loading: 'Buscando una vista aérea…', empty: 'No se encontró una vista aérea. Configura una fotografía local o MapTiler.', error: 'No se pudo cargar la fotografía. Revisa la fuente de imagen.', retry: 'Reintentar' },
   en: { before: '{time} until New Year', happy: 'Happy New Year', units: ['days', 'hours', 'minutes', 'seconds'], loading: 'Finding an aerial view…', empty: 'No aerial view found. Configure a local photograph or MapTiler.', error: 'The photograph could not be loaded. Check the image source.', retry: 'Retry' },
@@ -388,4 +388,4 @@ export class NewYearCard extends HTMLElement {
 
 if (!customElements.get('new-year-card')) customElements.define('new-year-card', NewYearCard);
 window.customCards = window.customCards || [];
-if (!window.customCards.some(c => c.type === 'new-year-card')) window.customCards.push({ type: 'new-year-card', name: 'New Year Card', description: 'Aerial city view, localized countdown and New Year fireworks', preview: true });
+if (!window.customCards.some(c => c.type === 'new-year-card')) window.customCards.push({ type: 'new-year-card', name: "New Year's Card", description: 'Aerial city view, localized countdown and New Year fireworks', preview: true });
