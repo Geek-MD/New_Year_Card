@@ -1,0 +1,7 @@
+{
+  "name": "ha-new-year-card",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test", "check": "node --check new-year-card.js", "demo": "python3 -m http.server 8124 --bind 127.0.0.1" }
+}

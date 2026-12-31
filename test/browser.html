@@ -1,0 +1,122 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>New Year Card browser tests</title>
+<style>body{background:#101827;color:#eee;font:14px system-ui}new-year-card{display:block;width:480px;margin:12px}pre{white-space:pre-wrap}</style>
+<pre id="results">Running…</pre>
+<script type="module">
+import { commonsImage, newYearInstant } from '../new-year-card.js';
+const output = document.querySelector('#results'), reports = [];
+function assert(value, label) { if (!value) throw new Error(label); reports.push(`PASS ${label}`); }
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const settle = () => sleep(20);
+const realFetch = window.fetch;
+let calls = 0, requested = '';
+window.fetch = async url => { calls++; requested = String(url); return { ok: true, json: async () => ({ query: { pages: { 1: { title: 'File:Aerial view.jpg', index: 1, imageinfo: [{ mime: 'image/jpeg', width: 1600, height: 900, url: 'https://example.com/aerial.jpg', descriptionurl: 'https://commons.wikimedia.org/wiki/File:Test', extmetadata: { Artist: { value: '<b>Photographer</b>' }, LicenseShortName: { value: 'CC BY-SA 4.0' }, LicenseUrl: { value: 'https://creativecommons.org/licenses/by-sa/4.0/' }, Credit: { value: '<i>Own work</i>' } } }] } } } }) }; };
+// Substitute only image loads; fetch and DOM/render behavior remain real browser APIs.
+const RealImage = window.Image;
+window.Image = class {
+  set src(value) { this._src = value; if (value) queueMicrotask(() => this.onload?.()); }
+  get src() { return this._src; }
+};
+let card;
+try {
+  card = document.createElement('new-year-card');
+  const midnight = newYearInstant(2027, 'America/Santiago'); let now = midnight - 1000;
+  card._now = () => now;
+  card.setConfig({ image_provider: 'commons' });
+  card.hass = { locale: { language: 'es-CL' }, config: { location_name: 'Santiago', latitude: -33.4489, longitude: -70.6693, time_zone: 'America/Santiago' } };
+  document.body.append(card); await settle();
+  assert(card.shadowRoot.querySelector('.message').textContent === 'Faltan' && card.shadowRoot.querySelector('.ending').textContent === 'para el Año Nuevo', 'Spanish message wraps the countdown above and below');
+  assert(card.shadowRoot.querySelectorAll('.number')[3].textContent === '01', 'Last second before HA midnight');
+  assert(calls === 1 && decodeURIComponent(requested).includes('nearcoord:10km,-33.4489,-70.6693'), 'Commons request uses HA coordinates');
+  assert(card.shadowRoot.querySelector('.source').textContent.includes('Photographer'), 'Visible photo author');
+  assert(card.shadowRoot.querySelector('.source').textContent.includes('CC BY-SA 4.0'), 'Visible license');
+  assert(card.shadowRoot.querySelector('.source').textContent.includes('Own work'), 'Visible credit');
+  assert(!card.shadowRoot.querySelector('.source b'), 'Remote metadata rendered as plain text');
+  card.hass = { ...card._hass, locale: { language: 'fr' } }; card._tick(); await settle();
+  assert(calls === 1 && card.shadowRoot.querySelector('.message').textContent.startsWith('Encore'), 'HA updates change language without refetching');
+  now = midnight; card._tick();
+  assert(card.shadowRoot.querySelector('.message').textContent === 'Bonne année', 'Midnight switches to greeting');
+  assert(card.shadowRoot.querySelector('.timer').hidden && card.shadowRoot.querySelector('.ending').hidden, 'Countdown and suffix hidden during celebration');
+  assert(card._frame !== undefined || card._motion.matches, 'Fireworks running or reduced motion honored');
+  assert(card.shadowRoot.querySelector('.announcement').textContent === 'Bonne année 2027', 'Single accessible greeting');
+  const realMotion = card._motion; card._motion = { matches: true }; card._onMotion();
+  const canvas = card.shadowRoot.querySelector('canvas');
+  assert(card._frame === undefined && canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.some((value, i) => i % 4 === 3 && value > 0), 'Reduced motion draws static fireworks');
+  card._motion = realMotion; card._onMotion();
+  card.setConfig({ image_provider: 'commons', height: 320 }); await settle();
+  assert(card.shadowRoot.querySelector('ha-card').classList.contains('compact'), 'Compact height supported');
+  assert(card._frame !== undefined || card._motion.matches, 'Fireworks restart after configuration change');
+  card.remove();
+  assert(card._frame === undefined && card._timer === undefined, 'Disconnect clears animation and interval');
+  document.body.append(card); await settle();
+  assert(card._frame !== undefined || card._motion.matches, 'Fireworks restart after reconnect');
+  now = midnight + 86400000; card._tick();
+  assert(!card.shadowRoot.querySelector('.timer').hidden && card.shadowRoot.querySelector('.year').textContent === '2028', 'Following day counts down to next year');
+  assert(card._frame === undefined, 'Fireworks stop after celebration');
+  card.setConfig({ image_provider: 'custom', image_url: '/local/test.jpg', image_credit: '<script>bad()<' + '/script>' }); await settle();
+  assert(card.shadowRoot.querySelector('.photo').classList.contains('ready'), 'Custom image preload completes');
+  assert(!card.shadowRoot.querySelector('.source script'), 'Custom credit is safe text');
+  card.setConfig({ image_provider: 'maptiler', maptiler_api_key: 'test-key', latitude: 0, longitude: 0 }); await settle();
+  assert(card.shadowRoot.querySelector('.photo').getAttribute('src').includes('/0,0,12/'), 'Zero coordinates accepted for satellite image');
+  assert(card.shadowRoot.querySelector('.photo').getAttribute('src').includes('attribution=topright'), 'Satellite source attribution retained');
+  assert(card.shadowRoot.querySelector('.photo').style.objectFit === 'contain', 'Satellite attribution never cropped');
+  window.fetch = async () => ({ ok: true, json: async () => ({}) });
+  card.setConfig({ image_provider: 'commons' }); await settle();
+  assert(card._status === 'empty' && card.shadowRoot.querySelector('button'), 'No aerial result offers translated retry');
+  window.fetch = async () => { throw new Error('offline'); };
+  card.shadowRoot.querySelector('button').click(); await settle();
+  assert(card._status === 'error', 'Network failure shows error');
+  let abortSignal;
+  window.fetch = async (_url, { signal }) => { abortSignal = signal; return new Promise((_, reject) => signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true })); };
+  card.setConfig({ image_provider: 'commons' });
+  card.setConfig({ image_provider: 'custom', image_url: '/local/new.jpg' }); await settle();
+  assert(abortSignal.aborted && card._status === '', 'Source changes cancel old requests and ignore stale errors');
+  assert(card.shadowRoot.querySelector('.photo').getAttribute('src') === '/local/new.jpg', 'Latest configuration wins');
+  window.Image = class { set src(value) { if (value) queueMicrotask(() => this.onerror?.()); } };
+  card.setConfig({ image_provider: 'custom', image_url: '/local/broken.jpg' }); await settle();
+  assert(card._status === 'error', 'Image load failure shows error');
+  const successfulFetch = async url => ({ ok: true, json: async () => {
+    if (String(url).includes('generator=search')) return { error: { code: 'busy' } };
+    if (String(url).includes('list=geosearch')) return { query: { geosearch: [{ title: 'File:Aerial view.jpg' }] } };
+    return { query: { pages: { 1: { title: 'File:Aerial view.jpg', imageinfo: [{ mime: 'image/jpeg', width: 1600, height: 900, url: 'https://example.com/aerial.jpg', descriptionurl: 'https://commons.wikimedia.org/wiki/File:Test', extmetadata: { Artist: { value: 'Photographer' }, LicenseShortName: { value: 'CC BY-SA 4.0' } } }] } } } };
+  } });
+  window.fetch = successfulFetch;
+  const fallbackImage = await commonsImage(0, 0, new AbortController().signal);
+  assert(fallbackImage.credit.includes('Photographer'), 'Geographic fallback survives search overload');
+  window.Image = class { set src(value) { if (value) queueMicrotask(() => this.onload?.()); } };
+  let requestedApi;
+  const googleHass = { locale: { language: 'es' }, config: { location_name: 'Casa', latitude: 40.7128, longitude: -74.0060, time_zone: 'America/New_York' },
+    callApi: async (method, path) => { requestedApi = [method, path]; return { url: 'https://example.com/new-york.jpg', source: 'https://example.com/photo', city: 'New York City', width: 1600, height: 900, credit: 'NY photographer' }; }
+  };
+  card.hass = googleHass; card.setConfig({ image_provider: 'google' }); await settle();
+  assert(requestedApi[0] === 'GET' && requestedApi[1] === 'new_year_card/background' && card.shadowRoot.querySelector('.city').textContent === 'New York City', 'Optional Google provider uses HA API and resolved city instead of Casa');
+  card.hass = { ...googleHass }; await settle();
+  assert(card.shadowRoot.querySelector('.city').textContent === 'New York City', 'Resolved city survives ordinary HA state updates');
+  card.hass = { ...googleHass, callApi: async () => ({ url: 'https://example.com/small.jpg', source: 'https://example.com/photo', city: 'New York City', width: 300, height: 200 }) };
+  card.setConfig({ image_provider: 'google' }); await settle();
+  assert(card._status === 'error', 'Google provider rejects inadequate image dimensions');
+  window.fetch = realFetch;
+  window.Image = RealImage;
+  card.hass = { ...googleHass, callApi: async () => { throw new Error('Local provider must not use the backend'); } };
+  card.setConfig({});
+  for (let attempt = 0; attempt < 100 && card._status === 'loading'; attempt++) await sleep(25);
+  assert(card._status === '' && new URL(card.shadowRoot.querySelector('.photo').src).pathname.endsWith('/assets/cities/new-york.webp'), 'Default provider loads bundled New York photo without the backend');
+  card.hass = { ...card._hass, config: { ...card._hass.config, latitude: -33.4489, longitude: -70.6693, time_zone: 'America/Santiago' } };
+  for (let attempt = 0; attempt < 100 && card._status === 'loading'; attempt++) await sleep(25);
+  assert(card._status === '' && new URL(card.shadowRoot.querySelector('.photo').src).pathname.endsWith('/assets/cities/santiago.webp'), 'Moving HA changes the local photo to Santiago');
+  card.hass = { ...card._hass, config: { ...card._hass.config, latitude: 0, longitude: -150 } }; await settle();
+  assert(card._status === 'uncovered' && !card.shadowRoot.querySelector('.photo').classList.contains('ready'), 'Uncovered locations use neutral background without another city photo');
+  window.Image = RealImage;
+  now = midnight + 2 * 86400000;
+  for (const height of [280, 420, 490]) {
+    card.style.width = '300px'; card.hass = { ...card._hass, locale: { language: 'de' } };
+    card.setConfig({ image_provider: 'custom', image_url: '/local/layout.jpg', height }); card._tick();
+    const root = card.getBoundingClientRect(), year = card.shadowRoot.querySelector('.year').getBoundingClientRect(), message = card.shadowRoot.querySelector('.message').getBoundingClientRect(), timer = card.shadowRoot.querySelector('.timer').getBoundingClientRect(), ending = card.shadowRoot.querySelector('.ending').getBoundingClientRect();
+    assert(year.top >= root.top + 35 && message.top >= year.bottom && timer.top >= message.bottom && ending.top >= timer.bottom && ending.bottom <= root.bottom - 25, `Narrow layout fits at ${height}px height`);
+  }
+  card.remove();
+  output.textContent = `${reports.join('\n')}\n\n${reports.length} browser checks passed`;
+  document.body.dataset.result = 'pass';
+} catch (error) {
+  output.textContent = `${reports.join('\n')}\nFAIL ${error.stack}`; document.body.dataset.result = 'fail'; card?.remove();
+} finally { window.fetch = realFetch; window.Image = RealImage; }
+</script></html>

@@ -1,0 +1,12 @@
+{
+  "cities": 115,
+  "images": 105,
+  "countries": 56,
+  "optimized_bytes": 10617750,
+  "mean_image_bytes": 101121,
+  "median_image_bytes": 100588,
+  "max_image_bytes": 155946,
+  "source_file_bytes": 156735880,
+  "orbital_photographs": 93,
+  "commons_photographs": 22
+}
