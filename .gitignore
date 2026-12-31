@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+.image-cache.json
+.build/
+node_modules/
+.ruff_cache/

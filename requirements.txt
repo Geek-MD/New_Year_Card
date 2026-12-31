@@ -1,0 +1,3 @@
+Pillow>=10,<14
+certifi>=2024.7
+geonamescache>=2.0,<4
