@@ -5,6 +5,7 @@ import json
 import statistics
 import zipfile
 import hashlib
+import shutil
 from urllib.parse import urlsplit
 from PIL import Image, ImageDraw, ImageFont
 
@@ -94,14 +95,32 @@ def run(review_only=False):
     for city in sorted(rows, key=lambda c: (c['country'], c['name'])):
         coverage.append(f'| {city["name"]} | {city["country"]} | {city["geonames_id"]} | {city["radius_km"]} km | {city["width"]} × {city["height"]} |')
     (ROOT / 'docs/catalog-coverage.md').write_text('\n'.join(coverage) + '\n')
+    # HACS/Marketplace installs this complete directory, including nested images.
+    # The entry point matches the repository name and is distinct from the root
+    # development module, so discovery cannot select an incomplete source tree.
+    dist = ROOT / 'dist'; dist.mkdir(exist_ok=True)
+    distribution = {'New_Year_Card.js': ROOT / 'new-year-card.js',
+                    'city-catalog.json': ROOT / 'city-catalog.json',
+                    'LICENSE': ROOT / 'LICENSE',
+                    'assets/cities/CREDITS.md': ROOT / 'assets/cities/CREDITS.md'}
+    distribution.update({name: ROOT / name for name in unique_files})
+    for stale in dist.rglob('*.webp'):
+        if str(stale.relative_to(dist)) not in distribution: stale.unlink()
+    for name, source in distribution.items():
+        target = dist / name; target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, target)
     write_previews(rows)
     release = ROOT / 'release'; release.mkdir(exist_ok=True)
     files = [ROOT / 'new-year-card.js', ROOT / 'city-catalog.json', ROOT / 'catalog-stats.json', ROOT / 'README.md', ROOT / 'CHANGELOG.md', ROOT / 'LICENSE', ROOT / 'assets/cities/CREDITS.md']
     files += [ROOT / name for name in unique_files]
     files += sorted((ROOT / 'docs').glob('*.md'))
+    files.append(ROOT / 'docs/previews/new-year-celebration.jpg')
     with zipfile.ZipFile(release / 'new-year-card-local.zip', 'w', zipfile.ZIP_DEFLATED) as archive:
         for path in files: archive.write(path, Path('new-year-card') / path.relative_to(ROOT))
     with zipfile.ZipFile(release / 'new-year-card-local.zip') as archive: assert archive.testzip() is None
+    with zipfile.ZipFile(release / 'New_Year_Card.zip', 'w', zipfile.ZIP_DEFLATED) as archive:
+        for name, source in distribution.items(): archive.write(source, name)
+    with zipfile.ZipFile(release / 'New_Year_Card.zip') as archive: assert archive.testzip() is None
     print(json.dumps({**stats, 'zip_bytes': (release / 'new-year-card-local.zip').stat().st_size}, indent=2))
 
 

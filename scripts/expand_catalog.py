@@ -5,7 +5,6 @@ Run from the repository root with .venv/bin/python scripts/expand_catalog.py.
 """
 from __future__ import annotations
 import argparse
-from collections import Counter
 from html import unescape
 from html.parser import HTMLParser
 import io
@@ -16,7 +15,7 @@ import re
 import sys
 import time
 import unicodedata
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlencode
 from urllib.error import HTTPError
 
 ROOT = Path(__file__).resolve().parents[1]

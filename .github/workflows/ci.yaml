@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: ESLint, Ruff and YAML
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - name: Install dependencies
+        run: |
+          npm ci
+          python -m pip install -r requirements-dev.txt
+      - name: Lint JavaScript
+        run: npm run lint
+      - name: Lint Python
+        run: ruff check .
+      - name: Lint workflows
+        run: yamllint .github/workflows .yamllint.yaml
+
+  tests:
+    name: Tests and distribution
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Check JavaScript and run Node tests
+        run: |
+          npm run check
+          npm test
+      - name: Run Python tests against the committed distribution
+        run: python -m unittest discover -s test -p 'test_*.py'
+      - name: Build and validate distribution
+        run: |
+          python scripts/package_catalog.py
+          git diff --exit-code -- dist city-catalog.json catalog-stats.json
+          git diff --exit-code -- assets/cities/CREDITS.md docs/catalog-coverage.md
+          python -m unittest discover -s test -p 'test_distribution.py'

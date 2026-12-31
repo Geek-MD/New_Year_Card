@@ -1,0 +1,11 @@
+target-version = "py310"
+line-length = 120
+extend-exclude = [".build", "dist", ".venv"]
+
+[lint]
+select = ["E9", "F"]
+
+[lint.per-file-ignores]
+# These executable maintenance scripts add the repository root to sys.path.
+"scripts/expand_catalog.py" = ["E402"]
+"scripts/expand_nasa.py" = ["E402"]

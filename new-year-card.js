@@ -74,6 +74,8 @@ export function countdown(now, timeZone, celebrationHours = 24) {
 
 export function safeUrl(value, allowLocal = false) {
   if (typeof value !== 'string' || !value.trim()) return '';
+  // Reject control characters and spaces deliberately when accepting local paths.
+  // eslint-disable-next-line no-control-regex
   if (allowLocal && /^\/(?!\/)/.test(value) && !/[\\\u0000-\u0020]/.test(value)) return value;
   try { const url = new URL(value); return url.protocol === 'https:' && !url.username && !url.password ? url.href : ''; } catch { return ''; }
 }

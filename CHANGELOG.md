@@ -4,6 +4,13 @@ Notable changes to New Year Card are documented here. Version numbers follow `pa
 
 ## 1.1.0
 
+### Repository validation and installation
+
+- Added the shared Geek-MD README badge layout, CI status badges, a Marketplace link, and a celebration screenshot.
+- Documented Marketplace installation, legacy HACS installation, dashboard resource registration, and manual installation in English.
+- Added HACS metadata for the dashboard plugin, a complete committed `dist/` directory, and a Marketplace ZIP containing the local image catalog.
+- Added GitHub Actions for ESLint, Ruff, YAML lint, unit tests, distribution validation, and the official HACS action.
+
 ### Added
 
 - A Home Assistant dashboard card with an automatic city background, a New Year countdown, and animated fireworks at midnight.
