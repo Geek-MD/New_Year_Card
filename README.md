@@ -17,7 +17,7 @@
 
 # New Year Card
 
-Current card version: **1.1.0**.
+Current card version: **1.1.1**.
 
 A Lovelace card with an aerial photograph, a New Year countdown, and fireworks. It automatically selects an image **included in the package** using Home Assistant's coordinates. It works without Google, API keys, external geocoding, or a Python service.
 
@@ -29,7 +29,7 @@ See the [changelog](CHANGELOG.md) for release notes.
 
 ## 🛠 Installation
 
-New Year Card is a **Dashboard** repository (`plugin`), with no backend integration to install.
+New Year Card is a **Dashboard** repository (`plugin`), with no backend integration to install. Marketplace groups custom cards under **Dashboard** (shown as **Panel de control** in Spanish); there is no separate **Card** repository type. Installing it adds the card resource, not an entire dashboard.
 
 <!-- ha-marketplace:exclude-start -->
 
@@ -42,6 +42,8 @@ Marketplace is built into Home Assistant and replaces HACS. This repository is c
 3. Open **New Year Card**, select **Install**, and confirm the version.
 4. Reload your browser. Marketplace installs the module, catalog, and photographs under `/config/www/community/New_Year_Card/` and normally registers the dashboard resource automatically.
 5. Add a manual card with the YAML shown below. No city or language settings are needed.
+
+Version 1.1.0 also contained an unused experimental integration, so Marketplace could report that the repository contained multiple item types. Choose **Dashboard / Panel de control** for that version. Version 1.1.1 removes the integration files. If Marketplace still reads the older release, select a corrected version once published, or the corrected default branch after it has been merged.
 
 If you manage dashboard resources in YAML, add the module yourself under `lovelace.resources`:
 
@@ -92,7 +94,7 @@ new-year-card/
     CREDITS.md
 ```
 
-There is no need to install `custom_components/new_year_card`, configure a search service, or set city or language options. Earlier Google integration attempts remain available as experimental tools and do not participate in the default behavior.
+There is no backend integration to install, no search service to configure, and no city or language options to set. The unused experimental HA bridge was removed in version 1.1.1 to avoid mixed repository detection. If you manually installed that experimental bridge, remove its `new_year_card:` configuration and `/config/custom_components/new_year_card/` directory, then restart HA; the local card works independently.
 
 ## 🌍 Automatic selection and coverage
 
@@ -159,7 +161,7 @@ Packaging updates `dist/` with the `New_Year_Card.js` entry point, local catalog
 
 Normal use requires no additional options. The card retains `height` (420 by default), `celebration_hours` (24), `language`, `time_zone`, `city`, and coordinate overrides for development. `city` changes only the label, not the geographic selection.
 
-The default provider is `local`. The `custom`, `commons`, `maptiler`, and `google` providers remain available from earlier experiments. The `google` provider requires the service and bridge described in the [experimental documentation](docs/automatic-images.md) and has not been verified as operational in this environment. The [image source research](docs/image-sources.md) documents the differences between providers.
+The default provider is `local`. The `custom`, `commons`, and `maptiler` providers remain from earlier experiments. The historical `google` API client is also retained, but its HA bridge is no longer distributed and it is not a supported installation option. The [experimental notes](docs/automatic-images.md) describe that earlier research. The [image source research](docs/image-sources.md) documents the differences between providers.
 
 ## 📄 License
 

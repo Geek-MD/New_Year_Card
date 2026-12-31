@@ -2,6 +2,15 @@
 
 Notable changes to New Year Card are documented here. Version numbers follow `package.json`.
 
+## 1.1.1
+
+### Fixed
+
+- Removed the unused `custom_components/new_year_card` experimental HA bridge, which made Marketplace detect both an integration and a dashboard plugin.
+- Clarified that Marketplace's **Dashboard** category includes custom cards and does not install a complete dashboard.
+- Added a regression check that the repository does not contain a backend integration directory, alongside the existing distribution checks.
+- Updated the historical image-search documentation and migration notes for anyone who manually installed the experimental bridge. The local card and its city catalog require no backend component.
+
 ## 1.1.0
 
 ### Repository validation and installation
