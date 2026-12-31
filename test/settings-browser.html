@@ -1,0 +1,118 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>New Year's Card settings tests</title>
+<style>body{background:#101827;color:#eee;font:14px system-ui}new-year-card{display:block;width:480px;margin:12px}pre{white-space:pre-wrap}</style>
+<pre id="results">Running…</pre>
+<script type="module">
+const distribution = new URLSearchParams(location.search).has('distribution');
+await import(distribution ? '../dist/New_Year_Card.js' : '../new-year-card.js');
+const output = document.querySelector('#results'), reports = [], fixtures = [];
+const realImage = window.Image;
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+function assert(value, label) { if (!value) throw new Error(label); reports.push(`PASS ${label}`); }
+async function until(condition) { for (let i = 0; i < 160; i++) { if (condition()) return; await sleep(25); } throw new Error('Timed out'); }
+const imageURL = new URL(distribution ? '../dist/assets/cities/new-york.webp' : '../assets/cities/new-york.webp', location.href).pathname;
+let server, writes = 0, failSave = false, storageWrites = 0;
+const realSetItem = Storage.prototype.setItem;
+Storage.prototype.setItem = function () { storageWrites++; };
+function fixture(config = { views: [{ sections: [{ cards: [{ type: 'custom:new-year-card', height: 420 }, { type: 'custom:new-year-card', height: 420 }] }] }] }) {
+  const host = document.createElement('div');
+  const lovelace = host.lovelace = { mode: 'storage', urlPath: 'family', config, rawConfig: config,
+    saveConfig: async next => {
+      await sleep(30);
+      if (failSave) throw new Error('backend denied');
+      writes++; server = structuredClone(next); lovelace.config = lovelace.rawConfig = next;
+    }
+  };
+  const card = document.createElement('new-year-card');
+  card.setConfig(config.views[0].sections[0].cards[0]);
+  card.hass = { user: { is_admin: true }, locale: { language: 'es' },
+    config: { location_name: 'Santiago', latitude: -33.4489, longitude: -70.6693, time_zone: 'America/Santiago' },
+    callWS: async request => { assert(request.type === 'lovelace/config' && request.url_path === 'family', 'Save reads the correct shared dashboard'); return structuredClone(server); }
+  };
+  host.append(card); document.body.append(host); fixtures.push(host);
+  return { host, lovelace, card, root: card.shadowRoot, gear: () => card.shadowRoot.querySelector('.settings-toggle') };
+}
+function type(f, value) { const input = f.root.querySelector('#settings-url'); input.value = value; input.dispatchEvent(new Event('input')); }
+function open(f) { f.gear().focus(); f.gear().click(); return f.root.querySelector('.settings-dialog'); }
+try {
+  const f = fixture(); server = structuredClone(f.lovelace.config);
+  await until(() => f.card._status === '');
+  assert(!f.gear().hidden && f.gear().ariaLabel === 'Imagen de fondo', 'Localized settings button is visible to an administrator');
+  const rect = f.card.getBoundingClientRect(), gearRect = f.gear().getBoundingClientRect();
+  assert(gearRect.right <= rect.right && gearRect.top >= rect.top && gearRect.width >= 36, 'Settings button fits in the top corner');
+  const original = f.root.querySelector('.photo').src;
+  let dialog = open(f);
+  assert(dialog.open && f.root.activeElement === f.root.querySelector('#settings-url'), 'Native modal opens with focus on the URL field');
+  assert(f.root.querySelector('.settings-save').disabled, 'Save is disabled before a valid image preview');
+  type(f, 'javascript:alert(1)'); await sleep(300);
+  assert(f.root.querySelector('.settings-save').disabled && f.root.querySelector('.settings-message').textContent.includes('HTTPS'), 'Unsafe image URLs are rejected');
+  type(f, imageURL); await until(() => f.card._settings?.ready);
+  assert(f.root.querySelector('.settings-preview img').naturalWidth > 0, 'Preview loads the actual image');
+  assert(f.root.querySelector('.photo').src === original && writes === 0, 'Preview does not change the background or save configuration');
+  f.root.querySelector('.settings-cancel').click();
+  assert(!dialog.open && writes === 0 && f.root.activeElement === f.gear(), 'Cancel preserves configuration and returns focus');
+  dialog = open(f); type(f, imageURL); await until(() => f.card._settings?.ready);
+  f.root.querySelector('.settings-save').click();
+  assert(f.root.querySelector('.settings-save').disabled && f.root.querySelector('.settings-reset').disabled, 'Controls are disabled during saving');
+  await until(() => !f.card._settings && f.card._status === '');
+  assert(writes === 1 && server.views[0].sections[0].cards[0].image_url === imageURL, 'Save persists image_url in HA dashboard card configuration');
+  assert(!server.views[0].sections[0].cards[1].image_url, 'An identical neighboring card is not modified');
+  assert(f.root.querySelector('.photo').getAttribute('src') === imageURL, 'Saved background is applied after successful persistence');
+  const other = fixture(structuredClone(server));
+  await until(() => other.card._status === '');
+  assert(other.card._config.image_url === imageURL && other.root.querySelector('.photo').getAttribute('src') === imageURL, 'A second device loads the saved URL from shared configuration');
+  other.host.remove();
+  dialog = open(f); type(f, '/missing-settings-image.jpg');
+  await until(() => f.root.querySelector('.settings-message').textContent.includes('No se pudo cargar'));
+  assert(f.root.querySelector('.settings-save').disabled && writes === 1, 'Failed previews cannot be saved');
+  f.root.querySelector('.settings-cancel').click();
+  failSave = true; dialog = open(f); type(f, imageURL); await until(() => f.card._settings?.ready);
+  f.root.querySelector('.settings-save').click();
+  await until(() => f.card._settings && !f.card._settings.busy);
+  assert(dialog.open && writes === 1 && f.root.querySelector('.settings-message').textContent.includes('No se pudo guardar'), 'Backend errors keep the modal open and do not claim a save');
+  failSave = false; f.root.querySelector('.settings-cancel').click();
+  dialog = open(f); type(f, imageURL); await until(() => f.card._settings?.ready);
+  server.title = 'Changed on another device'; f.root.querySelector('.settings-save').click();
+  await until(() => f.card._settings && !f.card._settings.busy);
+  assert(writes === 1 && f.root.querySelector('.settings-message').textContent.includes('dashboard cambió'), 'Concurrent remote changes are not overwritten');
+  f.root.querySelector('.settings-cancel').click();
+  delete server.title;
+  dialog = open(f); f.root.querySelector('.settings-reset').click();
+  await until(() => !f.card._settings && f.card._status === '');
+  assert(writes === 2 && !server.views[0].sections[0].cards[0].image_url && !server.views[0].sections[0].cards[0].image_provider, 'Reset removes the manual override from shared card configuration');
+  assert(new URL(f.root.querySelector('.photo').src).pathname.endsWith('/santiago.webp'), 'Reset returns to the automatic city photograph');
+  f.card.hass = { ...f.card._hass, user: { is_admin: false } };
+  assert(f.gear().hidden, 'Non-admin users cannot open background settings');
+  f.card.hass = { ...f.card._hass, user: { is_admin: true } };
+  f.lovelace.mode = 'yaml'; dialog = open(f);
+  assert(f.root.querySelector('.settings-save').disabled && f.root.querySelector('.settings-reset').disabled && f.root.querySelector('.settings-message').textContent.includes('YAML'), 'YAML dashboards explain the limitation and cannot pretend to save');
+  f.root.querySelector('.settings-cancel').click(); f.lovelace.mode = 'storage';
+  for (const [language, title, save] of [
+    ['en', 'Background image', 'Save'], ['es', 'Imagen de fondo', 'Guardar'], ['fr', 'Image de fond', 'Enregistrer'],
+    ['de', 'Hintergrundbild', 'Speichern'], ['it', 'Immagine di sfondo', 'Salva'], ['pt', 'Imagem de fundo', 'Salvar'],
+    ['nl', 'Achtergrondafbeelding', 'Opslaan'], ['ca', 'Imatge de fons', 'Desa'], ['ja', '背景画像', '保存'], ['zh', '背景图片', '保存']
+  ]) {
+    f.card.hass = { ...f.card._hass, locale: { language } }; dialog = open(f);
+    assert(f.root.querySelector('#settings-title').textContent === title && f.root.querySelector('.settings-save').textContent === save, `Settings follow HA language: ${language}`);
+    f.root.querySelector('.settings-cancel').click();
+  }
+  f.card.hass = { ...f.card._hass, locale: { language: 'es' } };
+  dialog = open(f);
+  dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+  assert(!dialog.open && writes === 2, 'Escape cancellation closes without saving');
+  // Simulate delayed image events to verify old previews cannot enable Save.
+  const pending = [];
+  window.Image = function () { const img = document.createElement('img'); Object.defineProperty(img, 'src', { set: () => {} }); pending.push(img); return img; };
+  dialog = open(f); type(f, '/local/first.jpg'); await until(() => pending.length === 1);
+  const firstLoaded = pending[0].onload;
+  type(f, '/local/second.jpg'); await until(() => pending.length === 2);
+  firstLoaded();
+  assert(!f.card._settings.ready && f.root.querySelector('.settings-save').disabled, 'A stale image load cannot enable Save for a newer URL');
+  f.root.querySelector('.settings-cancel').click(); window.Image = realImage;
+  dialog = open(f); type(f, imageURL); f.card.remove(); await sleep(300);
+  assert(!dialog.open && !f.card._settings, 'Disconnect closes the modal and cancels preview work');
+  assert(storageWrites === 0, 'No preferences are written to browser-only local storage');
+  output.textContent = `${reports.join('\n')}\n\n${reports.length} settings browser checks passed`;
+  document.body.dataset.result = 'pass';
+} catch (error) { output.textContent = `${reports.join('\n')}\nFAIL ${error.stack}`; document.body.dataset.result = 'fail'; }
+finally { window.Image = realImage; Storage.prototype.setItem = realSetItem; fixtures.forEach(host => host.remove()); }
+</script></html>

@@ -17,7 +17,7 @@
 
 # New Year's Card
 
-Current card version: **1.1.1**.
+Current card version: **1.2.0**.
 
 A Lovelace card with an aerial photograph, a New Year countdown, and fireworks. It automatically selects an image **included in the package** using Home Assistant's coordinates. It works without Google, API keys, external geocoding, or a Python service.
 
@@ -50,7 +50,7 @@ If you manage dashboard resources in YAML, add the module yourself under `lovela
 ```yaml
 lovelace:
   resources:
-    - url: /local/community/New_Year_Card/New_Year_Card.js?v=4
+    - url: /local/community/New_Year_Card/New_Year_Card.js?v=5
       type: module
 ```
 
@@ -68,7 +68,7 @@ Legacy HACS uses `dist/`, including the nested catalog images. Marketplace repla
 ### Option 3: Manual installation
 
 1. Extract `release/new-year-card-local.zip` and copy the entire `new-year-card` folder to `/config/www/new-year-card` in HA.
-2. Under **Settings → Dashboards → Resources**, register `/local/new-year-card/new-year-card.js?v=4` as a **JavaScript Module**. When updating an existing installation, also change this version number and reload the dashboard to refresh the catalog and photo caches. You may need to enable advanced mode in your profile to see Resources.
+2. Under **Settings → Dashboards → Resources**, register `/local/new-year-card/new-year-card.js?v=5` as a **JavaScript Module**. When updating an existing installation, also change this version number and reload the dashboard to refresh the catalog and photo caches. You may need to enable advanced mode in your profile to see Resources.
 3. Reload your browser and add the card shown below.
 
 <!-- ha-marketplace:exclude-end -->
@@ -96,11 +96,35 @@ new-year-card/
 
 There is no backend integration to install, no search service to configure, and no city or language options to set. The unused experimental HA bridge was removed in version 1.1.1 to avoid mixed repository detection. If you manually installed that experimental bridge, remove its `new_year_card:` configuration and `/config/custom_components/new_year_card/` directory, then restart HA; the local card works independently.
 
+## ⚙️ Choose a custom background
+
+Administrators see a **⚙️ button in the top corner** of the card. Open it to enter a direct HTTPS image URL or a local path such as `/local/photos/my-city.webp`. A live preview loads before **Save** becomes available.
+
+![Background settings with image preview](docs/previews/background-settings.jpg)
+
+- **Save** stores `image_provider: custom` and `image_url` in this card's Home Assistant dashboard configuration. The background changes after Home Assistant accepts the save.
+- **Reset** removes the image override and returns to the automatic photograph selected from HA's coordinates.
+- **Cancel** or Escape closes the window without changing the card. Failed image loads and failed saves leave the existing background unchanged.
+
+The URL is saved on Home Assistant, not in browser local storage. Other devices using the same dashboard receive the stored configuration; reload the dashboard if a device still displays its previous state. Each device must be able to access the image URL. The image file is not uploaded or copied to Home Assistant by this dialog.
+
+Direct saving requires an administrator and a dashboard managed through the UI (storage mode). On YAML-managed dashboards, the dialog explains that the file must be edited instead; it does not pretend to save. Save a newly added card in its dashboard before using the button. If another user edits the dashboard while the window is open, close and reopen it before saving. Unknown or ambiguous custom dashboard wrappers are refused instead of changing another card.
+
+For a YAML dashboard, use:
+
+```yaml
+type: custom:new-year-card
+image_provider: custom
+image_url: /local/photos/my-city.webp
+```
+
+To restore automatic selection in YAML, remove `image_provider` and `image_url`. The installed module, card type, and location/language defaults stay the same. The settings dialog follows all ten supported card languages.
+
 ## 🌍 Automatic selection and coverage
 
 The catalog uses identifiers and coordinates from [GeoNames](https://www.geonames.org/). City data and photographs are separate resources: GeoNames does not automatically provide a licensed aerial photograph of every city. Each bundled photograph is selected and documented individually.
 
-This version covers **115 cities in 56 countries and territories**, with **105 unique images** totaling 10.62 MB. The complete ZIP is approximately 10.7 MB. Each photograph averages about 99 KiB; the browser only downloads the one selected for HA's location.
+This version covers **115 cities in 56 countries and territories**, with **105 unique images** totaling 10.62 MB. The complete manual-installation ZIP is approximately 10.8 MB. Each photograph averages about 99 KiB; the browser only downloads the one selected for HA's location.
 
 Catalog examples:
 
@@ -151,7 +175,7 @@ Open [the local preview](http://localhost:8124/demo.html). The preview has no co
 
 To preview the greeting and fireworks, open [the celebration scene](http://localhost:8124/demo.html?scene=celebration). Use `?scene=transition` to start ten seconds before midnight. These explicit demo scenes simulate time only in the preview; the default preview and installed card use the actual clock.
 
-`test/browser.html` checks rendering, local photo selection and updates when HA's location changes, missing coverage, translations, the midnight transition, errors, cleanup, and narrow layouts. The Node tests also verify that the photographs exist and their dimensions match the catalog.
+`test/browser.html` checks rendering, local photo selection and updates when HA's location changes, missing coverage, translations, the midnight transition, errors, cleanup, and narrow layouts. `test/settings-browser.html` exercises the modal, real image previews, shared dashboard saves, reset, permissions, failed saves, stale previews, and concurrent edits with simulated HA state. Add `?distribution` to either test page to check the installed module. The Node tests also verify that the photographs exist and their dimensions match the catalog, and test dashboard persistence and card identity.
 
 The **CI** workflow runs ESLint, Ruff, YAML lint, unit tests, and distribution checks on pull requests and pushes to `main`. The **Validate** workflow runs `hacs/action` with `category: plugin` on pull requests, pushes to `main`, daily, and on demand. HACS validation is separate from admission to the default Marketplace catalog. These workflows validate the frontend card; the optional experimental Python bridge is not the installed Marketplace component.
 

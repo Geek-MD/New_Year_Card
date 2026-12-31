@@ -93,6 +93,86 @@ export function validateConfig(config) {
   return c;
 }
 
+export const CARD_VERSION = '1.2.0';
+
+// Work with the actual dashboard configuration, never browser-only storage.
+const configJSON = value => JSON.stringify(value, (_key, item) => item && !Array.isArray(item) && typeof item === 'object'
+  ? Object.fromEntries(Object.keys(item).sort().map(key => [key, item[key]])) : item);
+const configAt = (value, path) => path.reduce((item, key) => item?.[key], value);
+
+export function findCardPath(dashboard, cardConfig) {
+  const identical = [], equivalent = [];
+  const visit = (value, path) => {
+    if (!value || typeof value !== 'object') return;
+    if (value === cardConfig) identical.push(path);
+    else if (!Array.isArray(value) && value.type === 'custom:new-year-card' && configJSON(value) === configJSON(cardConfig)) equivalent.push(path);
+    for (const key of Object.keys(value)) visit(value[key], [...path, Array.isArray(value) ? Number(key) : key]);
+  };
+  visit(dashboard, []);
+  const matches = identical.length ? identical : equivalent;
+  if (matches.length !== 1) throw new Error('unavailable');
+  return matches[0];
+}
+
+export function dashboardContext(element, cardConfig) {
+  if (element.preview) throw new Error('previewMode');
+  for (let node = element; node; node = node.parentNode || node.host) {
+    if (node.localName === 'hui-dialog-edit-card') throw new Error('previewMode');
+    const lovelace = node.lovelace;
+    if (!lovelace || typeof lovelace.saveConfig !== 'function') continue;
+    if (lovelace.mode !== 'storage') throw new Error(lovelace.mode === 'yaml' ? 'yamlMode' : 'unavailable');
+    const raw = lovelace.rawConfig || lovelace.config;
+    const path = findCardPath(lovelace.config, cardConfig);
+    if (configJSON(configAt(raw, path)) !== configJSON(cardConfig)) throw new Error('unavailable');
+    return { lovelace, path, snapshot: structuredClone(raw) };
+  }
+  throw new Error('unavailable');
+}
+
+export function backgroundConfig(config, url) {
+  const next = structuredClone(config);
+  const clean = typeof url === 'string' ? url.trim() : '';
+  if (clean && !safeUrl(clean, true)) throw new Error('invalid');
+  if (!clean || clean !== next.image_url) {
+    for (const key of ['image_credit', 'image_credit_url', 'image_license_url']) delete next[key];
+  }
+  if (clean) { next.image_provider = 'custom'; next.image_url = safeUrl(clean, true); }
+  else { delete next.image_provider; delete next.image_url; }
+  return next;
+}
+
+export async function saveDashboardBackground(hass, context, url) {
+  if (!hass.user?.is_admin) throw new Error('adminOnly');
+  const { lovelace, path, snapshot } = context;
+  if (lovelace.mode !== 'storage') throw new Error('yamlMode');
+  if (configJSON(lovelace.rawConfig || lovelace.config) !== configJSON(snapshot)) throw new Error('conflict');
+  if (typeof hass.callWS !== 'function') throw new Error('unavailable');
+  // Refuse stale dialogs rather than overwriting another browser's edits.
+  const latest = await hass.callWS({ type: 'lovelace/config', url_path: lovelace.urlPath ?? null, force: false });
+  if (configJSON(latest) !== configJSON(snapshot)) throw new Error('conflict');
+  const original = configAt(latest, path);
+  if (original?.type !== 'custom:new-year-card') throw new Error('unavailable');
+  const nextCard = backgroundConfig(original, url);
+  const updated = structuredClone(latest);
+  const parent = configAt(updated, path.slice(0, -1));
+  parent[path.at(-1)] = nextCard;
+  await lovelace.saveConfig(updated);
+  return nextCard;
+}
+
+const SETTINGS_TEXT = {
+  en: { title: 'Background image', url: 'Image URL', hint: 'Direct HTTPS image URL or a local /local/ path.', preview: 'Image preview', save: 'Save', reset: 'Reset', cancel: 'Cancel', shared: 'Saved in this dashboard for all devices. Reset returns to the automatic city photograph.', loading: 'Loading preview…', invalid: 'Enter a direct HTTPS image URL or a local path.', loadError: 'The image could not be loaded. Check the URL and access permissions.', saving: 'Saving…', saveError: 'Could not save the dashboard. No changes were applied.', yamlMode: 'This dashboard is managed in YAML. Set image_provider and image_url in its card configuration.', unavailable: 'Could not identify this card in an editable dashboard. Use the dashboard card editor.', previewMode: 'Save the card in your dashboard before using this button.', adminOnly: 'Only administrators can change the background.', conflict: 'The dashboard changed while this window was open. Close it and try again.', automatic: 'Automatic city photograph' },
+  es: { title: 'Imagen de fondo', url: 'URL de la imagen', hint: 'URL HTTPS directa de una imagen o ruta local /local/.', preview: 'Vista previa de la imagen', save: 'Guardar', reset: 'Restablecer', cancel: 'Cancelar', shared: 'Se guarda en este dashboard para todos los dispositivos. Restablecer recupera la fotografía automática de la ciudad.', loading: 'Cargando vista previa…', invalid: 'Introduce una URL HTTPS directa o una ruta local.', loadError: 'No se pudo cargar la imagen. Comprueba la URL y los permisos de acceso.', saving: 'Guardando…', saveError: 'No se pudo guardar el dashboard. No se aplicaron cambios.', yamlMode: 'Este dashboard se gestiona mediante YAML. Modifica image_provider e image_url en la configuración de la tarjeta.', unavailable: 'No se pudo identificar esta tarjeta en un dashboard editable. Usa el editor de la tarjeta.', previewMode: 'Guarda primero la tarjeta en el dashboard para usar este botón.', adminOnly: 'Solo los administradores pueden cambiar el fondo.', conflict: 'El dashboard cambió mientras esta ventana estaba abierta. Ciérrala e inténtalo de nuevo.', automatic: 'Fotografía automática de la ciudad' },
+  fr: { title: 'Image de fond', url: 'URL de l’image', hint: 'URL HTTPS directe ou chemin local /local/.', preview: 'Aperçu de l’image', save: 'Enregistrer', reset: 'Réinitialiser', cancel: 'Annuler', shared: 'Enregistré dans ce tableau de bord pour tous les appareils. Réinitialiser rétablit la photo automatique de la ville.', loading: 'Chargement de l’aperçu…', invalid: 'Saisissez une URL HTTPS directe ou un chemin local.', loadError: 'Impossible de charger l’image. Vérifiez l’URL et les autorisations.', saving: 'Enregistrement…', saveError: 'Impossible d’enregistrer. Aucune modification appliquée.', yamlMode: 'Ce tableau de bord est géré en YAML. Modifiez image_provider et image_url dans la carte.', unavailable: 'Carte introuvable dans un tableau de bord modifiable. Utilisez l’éditeur de carte.', previewMode: 'Enregistrez d’abord la carte dans le tableau de bord.', adminOnly: 'Seuls les administrateurs peuvent modifier le fond.', conflict: 'Le tableau de bord a changé. Fermez cette fenêtre et réessayez.', automatic: 'Photographie automatique de la ville' },
+  de: { title: 'Hintergrundbild', url: 'Bild-URL', hint: 'Direkte HTTPS-Bild-URL oder lokaler /local/-Pfad.', preview: 'Bildvorschau', save: 'Speichern', reset: 'Zurücksetzen', cancel: 'Abbrechen', shared: 'Wird für alle Geräte im Dashboard gespeichert. Zurücksetzen stellt das automatische Stadtfoto wieder her.', loading: 'Vorschau wird geladen…', invalid: 'Direkte HTTPS-URL oder lokalen Pfad eingeben.', loadError: 'Bild konnte nicht geladen werden. URL und Zugriffsrechte prüfen.', saving: 'Wird gespeichert…', saveError: 'Dashboard konnte nicht gespeichert werden. Keine Änderungen übernommen.', yamlMode: 'Dieses Dashboard wird über YAML verwaltet. image_provider und image_url in der Karte ändern.', unavailable: 'Karte in keinem bearbeitbaren Dashboard gefunden. Karteneditor verwenden.', previewMode: 'Karte zuerst im Dashboard speichern.', adminOnly: 'Nur Administratoren können den Hintergrund ändern.', conflict: 'Das Dashboard wurde geändert. Fenster schließen und erneut versuchen.', automatic: 'Automatisches Stadtfoto' },
+  it: { title: 'Immagine di sfondo', url: 'URL dell’immagine', hint: 'URL HTTPS diretto o percorso locale /local/.', preview: 'Anteprima immagine', save: 'Salva', reset: 'Ripristina', cancel: 'Annulla', shared: 'Salvata nella dashboard per tutti i dispositivi. Ripristina torna alla foto automatica della città.', loading: 'Caricamento anteprima…', invalid: 'Inserisci un URL HTTPS diretto o un percorso locale.', loadError: 'Impossibile caricare l’immagine. Controlla URL e autorizzazioni.', saving: 'Salvataggio…', saveError: 'Impossibile salvare. Nessuna modifica applicata.', yamlMode: 'Questa dashboard è gestita in YAML. Modifica image_provider e image_url nella scheda.', unavailable: 'Scheda non identificata in una dashboard modificabile. Usa l’editor della scheda.', previewMode: 'Salva prima la scheda nella dashboard.', adminOnly: 'Solo gli amministratori possono cambiare lo sfondo.', conflict: 'La dashboard è cambiata. Chiudi questa finestra e riprova.', automatic: 'Fotografia automatica della città' },
+  pt: { title: 'Imagem de fundo', url: 'URL da imagem', hint: 'URL HTTPS direto ou caminho local /local/.', preview: 'Prévia da imagem', save: 'Salvar', reset: 'Restaurar', cancel: 'Cancelar', shared: 'Salva neste painel para todos os dispositivos. Restaurar recupera a foto automática da cidade.', loading: 'Carregando prévia…', invalid: 'Insira um URL HTTPS direto ou um caminho local.', loadError: 'Não foi possível carregar a imagem. Verifique o URL e as permissões.', saving: 'Salvando…', saveError: 'Não foi possível salvar. Nenhuma alteração foi aplicada.', yamlMode: 'Este painel é gerenciado por YAML. Altere image_provider e image_url na configuração do cartão.', unavailable: 'Não foi possível identificar o cartão em um painel editável. Use o editor do cartão.', previewMode: 'Salve primeiro o cartão no painel.', adminOnly: 'Somente administradores podem alterar o fundo.', conflict: 'O painel mudou. Feche esta janela e tente novamente.', automatic: 'Fotografia automática da cidade' },
+  nl: { title: 'Achtergrondafbeelding', url: 'Afbeeldings-URL', hint: 'Directe HTTPS-afbeeldings-URL of lokaal /local/-pad.', preview: 'Afbeeldingsvoorbeeld', save: 'Opslaan', reset: 'Herstellen', cancel: 'Annuleren', shared: 'Opgeslagen in dit dashboard voor alle apparaten. Herstellen kiest weer de automatische stadsfoto.', loading: 'Voorbeeld laden…', invalid: 'Voer een directe HTTPS-URL of lokaal pad in.', loadError: 'Afbeelding kon niet worden geladen. Controleer URL en toegang.', saving: 'Opslaan…', saveError: 'Dashboard kon niet worden opgeslagen. Niets gewijzigd.', yamlMode: 'Dit dashboard wordt via YAML beheerd. Wijzig image_provider en image_url in de kaart.', unavailable: 'Kaart niet gevonden in een bewerkbaar dashboard. Gebruik de kaarteditor.', previewMode: 'Sla de kaart eerst op in het dashboard.', adminOnly: 'Alleen beheerders kunnen de achtergrond wijzigen.', conflict: 'Het dashboard is gewijzigd. Sluit dit venster en probeer opnieuw.', automatic: 'Automatische stadsfoto' },
+  ca: { title: 'Imatge de fons', url: 'URL de la imatge', hint: 'URL HTTPS directa o ruta local /local/.', preview: 'Vista prèvia de la imatge', save: 'Desa', reset: 'Restableix', cancel: 'Cancel·la', shared: 'Es desa en aquest tauler per a tots els dispositius. Restablir recupera la foto automàtica de la ciutat.', loading: 'Carregant la vista prèvia…', invalid: 'Introdueix una URL HTTPS directa o una ruta local.', loadError: 'No s’ha pogut carregar la imatge. Revisa la URL i els permisos.', saving: 'Desant…', saveError: 'No s’ha pogut desar. No s’ha aplicat cap canvi.', yamlMode: 'Aquest tauler es gestiona amb YAML. Modifica image_provider i image_url a la targeta.', unavailable: 'No s’ha identificat la targeta en un tauler editable. Utilitza l’editor de targetes.', previewMode: 'Desa primer la targeta al tauler.', adminOnly: 'Només els administradors poden canviar el fons.', conflict: 'El tauler ha canviat. Tanca la finestra i torna-ho a provar.', automatic: 'Fotografia automàtica de la ciutat' },
+  ja: { title: '背景画像', url: '画像のURL', hint: '画像の直接HTTPS URL、または/local/のローカルパス。', preview: '画像のプレビュー', save: '保存', reset: 'リセット', cancel: 'キャンセル', shared: 'すべての端末で使えるようにダッシュボードに保存します。リセットで都市の自動写真に戻ります。', loading: 'プレビューを読み込み中…', invalid: '直接HTTPS URLまたはローカルパスを入力してください。', loadError: '画像を読み込めません。URLとアクセス権を確認してください。', saving: '保存中…', saveError: '保存できませんでした。変更は適用されていません。', yamlMode: 'このダッシュボードはYAMLで管理されています。カードのimage_providerとimage_urlを変更してください。', unavailable: '編集可能なダッシュボードでカードを特定できません。カードエディターを使用してください。', previewMode: '先にカードをダッシュボードに保存してください。', adminOnly: '背景を変更できるのは管理者のみです。', conflict: 'ダッシュボードが変更されました。このウィンドウを閉じて再試行してください。', automatic: '都市の自動写真' },
+  zh: { title: '背景图片', url: '图片网址', hint: '图片的直接HTTPS网址或/local/本地路径。', preview: '图片预览', save: '保存', reset: '重置', cancel: '取消', shared: '保存在此仪表盘中，供所有设备使用。重置后恢复自动城市照片。', loading: '正在加载预览…', invalid: '请输入直接HTTPS网址或本地路径。', loadError: '无法加载图片。请检查网址和访问权限。', saving: '正在保存…', saveError: '无法保存仪表盘。未应用任何更改。', yamlMode: '此仪表盘由YAML管理。请在卡片配置中修改image_provider和image_url。', unavailable: '无法在可编辑的仪表盘中识别此卡片。请使用卡片编辑器。', previewMode: '请先将卡片保存到仪表盘。', adminOnly: '只有管理员可以更改背景。', conflict: '仪表盘已更改。请关闭此窗口后重试。', automatic: '自动城市照片' }
+};
+
 function plainText(html) {
   const doc = new DOMParser().parseFromString(String(html || ''), 'text/html');
   return doc.body.textContent.replace(/\s+/g, ' ').trim();
@@ -188,7 +268,9 @@ export class NewYearCard extends HTMLElement {
   getCardSize() { return Math.ceil((this._config?.height || 420) / 50); }
   getGridOptions() { return { columns: 12, rows: Math.ceil(((this._config?.height || 420) + 8) / 56), min_columns: 6, min_rows: 5 }; }
   setConfig(config) {
-    this._config = validateConfig(config);
+    const normalized = validateConfig(config);
+    this._rawConfig = config;
+    this._config = normalized;
     this._imageKey = undefined;
     this._targetCache = undefined;
     this._build();
@@ -204,6 +286,7 @@ export class NewYearCard extends HTMLElement {
     this._syncFireworks();
   }
   disconnectedCallback() {
+    this._closeSettings();
     clearInterval(this._timer); this._timer = undefined;
     document.removeEventListener('visibilitychange', this._onVisibility);
     this._motion.removeEventListener('change', this._onMotion);
@@ -212,6 +295,7 @@ export class NewYearCard extends HTMLElement {
   }
   _now() { return Date.now(); }
   _build() {
+    this._closeSettings();
     this._stopFireworks();
     this._celebrating = undefined;
     this.shadowRoot.innerHTML = `<style>
@@ -220,7 +304,7 @@ export class NewYearCard extends HTMLElement {
       .photo,.shade,canvas{position:absolute;inset:0;width:100%;height:100%}.photo{object-fit:cover;opacity:0;transition:opacity 1s;z-index:-3}.photo.ready{opacity:1}
       .shade{z-index:-2;background:linear-gradient(180deg,rgba(6,15,28,.24),rgba(6,15,28,.55) 45%,rgba(6,15,28,.95)),radial-gradient(ellipse at top,#31445c88,transparent)}
       canvas{z-index:-1;pointer-events:none}.content{height:100%;display:flex;flex-direction:column;padding:28px 28px 20px;align-items:center;text-align:center;justify-content:center;gap:14px}
-      .place{position:absolute;top:25px;left:26px;right:26px;display:flex;align-items:center;gap:9px;text-align:left;font-size:12px;letter-spacing:.14em;text-transform:uppercase}.dot{width:6px;height:6px;flex:none;border-radius:50%;background:var(--gold);box-shadow:0 0 14px #f2d39588}
+      .place{position:absolute;top:25px;left:26px;right:76px;display:flex;align-items:center;gap:9px;text-align:left;font-size:12px;letter-spacing:.14em;text-transform:uppercase}.dot{width:6px;height:6px;flex:none;border-radius:50%;background:var(--gold);box-shadow:0 0 14px #f2d39588}
       .year{font-size:clamp(60px,19cqi,88px);font-weight:200;letter-spacing:-.055em;line-height:1;color:var(--gold);font-variant-numeric:tabular-nums}
       .message,.ending{font-size:clamp(17px,4.4cqi,23px);font-weight:400;line-height:1.45;margin:0;max-width:36em;text-wrap:balance}.rule{width:36px;height:1px;background:var(--gold);margin:0 0 3px}
       .timer{display:grid;grid-template-columns:repeat(4,1fr);width:100%;max-width:400px;gap:8px;margin-top:4px}.number{font-size:clamp(25px,8cqi,42px);font-weight:300;line-height:1.2;font-variant-numeric:tabular-nums}.unit{font-size:10px;letter-spacing:.08em;opacity:.7;margin-top:4px}.cell+.cell{border-left:1px solid #ffffff26}
@@ -228,13 +312,19 @@ export class NewYearCard extends HTMLElement {
       button{font:inherit;color:var(--gold);border:1px solid #f2d39566;background:#101a29;padding:5px 10px;border-radius:6px;margin-left:7px;cursor:pointer}button:focus-visible,a:focus-visible{outline:2px solid var(--gold);outline-offset:2px}[hidden]{display:none!important}.content{padding-bottom:54px;padding-top:60px;gap:12px}
       .compact .content{padding-top:47px;padding-bottom:50px;gap:7px}.compact .year{font-size:45px}.compact .message,.compact .ending{font-size:14px}.compact .number{font-size:24px}.compact .unit{font-size:9px}.compact .status{font-size:10px;bottom:6px}.compact .place{top:17px}
       @media(prefers-reduced-motion:reduce){.photo{transition:none}}
-    </style><ha-card><img class="photo" alt="" referrerpolicy="no-referrer"><div class="shade"></div><canvas aria-hidden="true"></canvas><div class="content"><div class="place"><span class="dot"></span><span class="city"></span></div><div class="year"></div><div class="rule"></div><h2 class="message"></h2><div class="announcement" role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)"></div><div class="timer" aria-hidden="true">${[0, 1, 2, 3].map(() => '<div class="cell"><div class="number"></div><div class="unit"></div></div>').join('')}</div><p class="ending" aria-hidden="true"></p><div class="status"></div></div><div class="source"></div></ha-card>`;
+      .settings-toggle{position:absolute;inset-block-start:14px;inset-inline-end:14px;width:36px;height:36px;margin:0;padding:0;font-size:23px;line-height:1;border-radius:50%;background:#0b1424b8;color:var(--gold);z-index:2}
+      dialog{width:min(560px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;border:1px solid #66748c66;border-radius:20px;padding:24px;background:var(--card-background-color,#101a29);color:var(--primary-text-color,#eef2fa);font:15px/1.5 var(--primary-font-family,system-ui,sans-serif);box-shadow:0 20px 90px #0009}
+      dialog::backdrop{background:#0009;backdrop-filter:blur(4px)}dialog h2{margin:0 0 8px;font-size:22px;font-weight:500}dialog p{font-size:13px;color:var(--secondary-text-color,#b6c1d4);margin:8px 0 18px}dialog label{display:block;margin:16px 0 6px}dialog input{box-sizing:border-box;width:100%;padding:12px;border:1px solid #8291a777;border-radius:9px;background:var(--primary-background-color,#0a1322);color:inherit;font:inherit}dialog input:focus-visible{outline:2px solid var(--primary-color,#f2d395);outline-offset:2px}
+      .settings-preview{aspect-ratio:16/9;display:grid;place-items:center;background:#080f1a;color:#b6c1d4;margin-top:18px;border-radius:12px;overflow:hidden;font-size:13px;text-align:center}.settings-preview img{width:100%;height:100%;object-fit:cover}.settings-message{min-height:1.5em;margin:10px 0;white-space:pre-wrap}.settings-message[role=alert]{color:var(--error-color,#ff9f9f)}.settings-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-top:20px}dialog button{margin:0;padding:9px 16px;color:var(--primary-color,#f2d395)}dialog button:disabled{opacity:.45;cursor:default}.settings-save{font-weight:600}
+    </style><ha-card><img class="photo" alt="" referrerpolicy="no-referrer"><div class="shade"></div><canvas aria-hidden="true"></canvas><button type="button" class="settings-toggle" hidden>⚙</button><div class="content"><div class="place"><span class="dot"></span><span class="city"></span></div><div class="year"></div><div class="rule"></div><h2 class="message"></h2><div class="announcement" role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)"></div><div class="timer" aria-hidden="true">${[0, 1, 2, 3].map(() => '<div class="cell"><div class="number"></div><div class="unit"></div></div>').join('')}</div><p class="ending" aria-hidden="true"></p><div class="status"></div></div><div class="source"></div></ha-card>
+    <dialog class="settings-dialog" aria-labelledby="settings-title" aria-describedby="settings-shared"><h2 id="settings-title"></h2><p id="settings-shared"></p><label for="settings-url"></label><input id="settings-url" type="text" inputmode="url" autocomplete="off" spellcheck="false" aria-describedby="settings-hint"><p id="settings-hint"></p><div class="settings-preview"></div><div class="settings-message" role="status" aria-live="polite"></div><div class="settings-actions"><button type="button" class="settings-reset"></button><button type="button" class="settings-cancel"></button><button type="button" class="settings-save"></button></div></dialog>`;
     this.style.setProperty('--ny-height', `${this._config.height}px`);
     this.shadowRoot.querySelector('ha-card').classList.toggle('compact', this._config.height < 380);
     this._el = Object.fromEntries(['photo', 'city', 'year', 'message', 'announcement', 'timer', 'ending', 'status', 'source'].map(name => [name, this.shadowRoot.querySelector(`.${name}`)]));
     this._numbers = [...this.shadowRoot.querySelectorAll('.number')];
     this._units = [...this.shadowRoot.querySelectorAll('.unit')];
     this._lastAnnouncement = undefined;
+    this.shadowRoot.querySelector('.settings-toggle').onclick = event => { event.stopPropagation(); this._openSettings(); };
   }
   _update() {
     if (!this._config || !this._hass || !this._el) return;
@@ -245,6 +335,9 @@ export class NewYearCard extends HTMLElement {
     this._el.city.textContent = c.city || (this._resolvedCity?.key === locationKey ? this._resolvedCity.city : '') || h.config?.location_name || 'Home Assistant';
     this._el.city.title = this._zone;
     this.shadowRoot.querySelector('ha-card').lang = this._language.locale;
+    const settingsButton = this.shadowRoot.querySelector('.settings-toggle');
+    settingsButton.hidden = !h.user?.is_admin;
+    settingsButton.title = settingsButton.ariaLabel = this._settingsText().title;
     this._tick(); this._renderStatus();
     if (this.isConnected) this._loadImage();
   }
@@ -357,6 +450,120 @@ export class NewYearCard extends HTMLElement {
       button.onclick = () => { this._imageKey = undefined; this._loadImage(); };
       this._el.status.append(button);
     }
+  }
+  _settingsText() { return SETTINGS_TEXT[this._language?.locale.split('-')[0]] || SETTINGS_TEXT.en; }
+  _openSettings() {
+    if (!this._hass?.user?.is_admin || this._settings) return;
+    const root = this.shadowRoot, text = this._settingsText();
+    const state = this._settings = {
+      dialog: root.querySelector('.settings-dialog'), input: root.querySelector('#settings-url'),
+      preview: root.querySelector('.settings-preview'), message: root.querySelector('.settings-message'),
+      save: root.querySelector('.settings-save'), reset: root.querySelector('.settings-reset'),
+      cancel: root.querySelector('.settings-cancel'), sequence: 0, ready: false, busy: false
+    };
+    root.querySelector('#settings-title').textContent = text.title;
+    root.querySelector('#settings-shared').textContent = text.shared;
+    root.querySelector('label[for=settings-url]').textContent = text.url;
+    root.querySelector('#settings-hint').textContent = text.hint;
+    state.dialog.lang = this._language?.locale || 'en';
+    state.save.textContent = text.save; state.reset.textContent = text.reset; state.cancel.textContent = text.cancel;
+    state.input.value = this._config.image_provider === 'custom' ? this._config.image_url || '' : '';
+    try { state.context = dashboardContext(this, this._rawConfig); }
+    catch (error) { state.blocked = error.message; }
+    state.input.oninput = () => {
+      state.ready = false; this._settingsButtons();
+      clearTimeout(state.timer);
+      this._cancelSettingsProbe(state);
+      state.timer = setTimeout(() => this._previewBackground(), 250);
+    };
+    state.input.onkeydown = event => {
+      event.stopPropagation();
+      if (event.key === 'Enter' && !state.save.disabled) { event.preventDefault(); this._saveBackground(false); }
+    };
+    state.save.onclick = () => this._saveBackground(false);
+    state.reset.onclick = () => this._saveBackground(true);
+    state.cancel.onclick = () => this._closeSettings();
+    state.dialog.oncancel = event => { event.preventDefault(); if (!state.busy) this._closeSettings(); };
+    state.dialog.onkeydown = event => event.stopPropagation();
+    state.dialog.onclick = event => {
+      const rect = state.dialog.getBoundingClientRect();
+      if (event.target === state.dialog && (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) && !state.busy) this._closeSettings();
+    };
+    state.dialog.showModal();
+    this._previewBackground();
+    state.input.focus();
+  }
+  _settingsButtons() {
+    const state = this._settings;
+    if (!state) return;
+    state.save.disabled = state.busy || !!state.blocked || !state.ready;
+    state.reset.disabled = state.busy || !!state.blocked;
+    state.cancel.disabled = state.input.disabled = state.busy;
+  }
+  _settingsMessage(key, error = false, detail = '') {
+    if (!this._settings) return;
+    const { message, blocked } = this._settings, text = this._settingsText();
+    message.textContent = blocked ? text[blocked] || text.saveError : key ? `${text[key] || text.saveError}${detail ? ` · ${detail}` : ''}` : '';
+    message.setAttribute('role', error || blocked ? 'alert' : 'status');
+  }
+  _cancelSettingsProbe(state) {
+    state.sequence++;
+    clearTimeout(state.timeout);
+    if (state.probe) { state.probe.onload = state.probe.onerror = null; state.probe.src = ''; state.probe = undefined; }
+  }
+  _previewBackground() {
+    const state = this._settings;
+    if (!state || state.busy) return;
+    this._cancelSettingsProbe(state);
+    state.ready = false; state.url = undefined;
+    this._settingsButtons();
+    const input = state.input.value.trim(), text = this._settingsText();
+    state.preview.textContent = input ? text.loading : text.automatic;
+    if (!input) { this._settingsMessage(''); return; }
+    const url = safeUrl(input, true);
+    if (!url) { state.preview.textContent = text.preview; this._settingsMessage('invalid', true); return; }
+    this._settingsMessage('loading');
+    const sequence = state.sequence, probe = state.probe = new Image();
+    probe.alt = text.preview; probe.referrerPolicy = 'no-referrer';
+    probe.onload = () => {
+      if (this._settings !== state || state.sequence !== sequence) return;
+      clearTimeout(state.timeout);
+      if (!probe.naturalWidth || !probe.naturalHeight) { probe.onerror(); return; }
+      state.ready = true; state.url = url;
+      state.preview.replaceChildren(probe);
+      this._settingsMessage('preview', false, `${probe.naturalWidth} × ${probe.naturalHeight}`); this._settingsButtons();
+    };
+    probe.onerror = () => {
+      if (this._settings !== state || state.sequence !== sequence) return;
+      clearTimeout(state.timeout);
+      state.ready = false; state.preview.textContent = text.preview;
+      this._settingsMessage('loadError', true); this._settingsButtons();
+    };
+    state.timeout = setTimeout(() => {
+      if (this._settings !== state || state.sequence !== sequence) return;
+      probe.onerror?.(); this._cancelSettingsProbe(state);
+    }, 15000);
+    probe.src = url;
+  }
+  async _saveBackground(reset) {
+    const state = this._settings;
+    if (!state || state.busy || state.blocked || (!reset && (!state.ready || safeUrl(state.input.value.trim(), true) !== state.url))) return;
+    state.busy = true; this._settingsButtons(); this._settingsMessage('saving');
+    try {
+      const next = await saveDashboardBackground(this._hass, state.context, reset ? '' : state.url);
+      this._closeSettings();
+      if (this.isConnected) this.setConfig(next);
+    } catch (error) {
+      if (this._settings !== state) return;
+      state.busy = false;
+      this._settingsMessage(error.message, true); this._settingsButtons();
+    }
+  }
+  _closeSettings() {
+    const state = this._settings;
+    if (!state) return;
+    clearTimeout(state.timer); this._cancelSettingsProbe(state);
+    state.dialog.close(); this._settings = undefined;
   }
   _stopFireworks() { cancelAnimationFrame(this._frame); this._frame = undefined; }
   _syncFireworks() {
