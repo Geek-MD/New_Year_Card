@@ -2,6 +2,8 @@
 
 A Lovelace card with an aerial photograph, a New Year countdown, and fireworks. It automatically selects an image **included in the package** using Home Assistant's coordinates. It works without Google, API keys, external geocoding, or a Python service.
 
+See the [changelog](CHANGELOG.md) for release notes.
+
 ## Installation
 
 1. Extract `release/new-year-card-local.zip` and copy the entire `new-year-card` folder to `/config/www/new-year-card` in HA.
