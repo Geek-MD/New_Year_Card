@@ -114,7 +114,7 @@ def run(review_only=False):
     files = [ROOT / 'new-year-card.js', ROOT / 'city-catalog.json', ROOT / 'catalog-stats.json', ROOT / 'README.md', ROOT / 'CHANGELOG.md', ROOT / 'LICENSE', ROOT / 'assets/cities/CREDITS.md']
     files += [ROOT / name for name in unique_files]
     files += sorted((ROOT / 'docs').glob('*.md'))
-    files.append(ROOT / 'docs/previews/new-year-celebration.jpg')
+    files += sorted((ROOT / 'docs/previews').glob('*.jpg'))
     with zipfile.ZipFile(release / 'new-year-card-local.zip', 'w', zipfile.ZIP_DEFLATED) as archive:
         for path in files: archive.write(path, Path('new-year-card') / path.relative_to(ROOT))
     with zipfile.ZipFile(release / 'new-year-card-local.zip') as archive: assert archive.testzip() is None

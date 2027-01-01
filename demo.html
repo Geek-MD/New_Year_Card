@@ -5,17 +5,24 @@
 <style>
   *{box-sizing:border-box}body{margin:0;background:#080e18;color:#e6e9f0;font:15px system-ui,sans-serif;padding:48px 24px}main{max-width:760px;margin:auto}header{margin-bottom:30px}small{color:#e0c28e;letter-spacing:.2em}h1{font-size:36px;font-weight:400;margin:12px 0}new-year-card{width:100%}@media(max-width:760px){body{padding:28px 16px}h1{font-size:28px}}
 </style>
-<main><header><small>HOME ASSISTANT · CUSTOM CARD</small><h1>Un nuevo año, desde tu ciudad.</h1></header><new-year-card></new-year-card></main>
+<main><header><small>HOME ASSISTANT · CUSTOM CARD</small><h1>Un nuevo año, desde tu ciudad.</h1><p>Vista previa: los cambios de imagen son temporales y no modifican tu instancia de Home Assistant.</p></header><new-year-card></new-year-card></main>
 <script type="module">
 import './new-year-card.js';
 import { createDemoClock } from './demo-clock.js';
 const card = document.querySelector('new-year-card');
+const host = document.querySelector('main');
+let saved = { views: [{ cards: [{ type: 'custom:new-year-card', height: 490 }] }] };
+host.lovelace = { mode: 'storage', urlPath: 'demo', config: saved, rawConfig: saved,
+  saveConfig: async config => { saved = structuredClone(config); host.lovelace.config = host.lovelace.rawConfig = config; }
+};
 const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Santiago';
 const requestedScene = new URLSearchParams(location.search).get('scene');
 const scene = ['transition', 'celebration'].includes(requestedScene) ? requestedScene : 'real';
 card._now = createDemoClock(scene, timeZone);
-card.setConfig({ height: 490 });
+card.setConfig(host.lovelace.config.views[0].cards[0]);
 card.hass = {
+  user: { is_admin: true },
+  callWS: async () => structuredClone(saved),
   locale: { language: navigator.language || 'es' },
   config: {
     location_name: 'Santiago', latitude: -33.4489, longitude: -70.6693,

@@ -2,6 +2,21 @@
 
 Notable changes to New Year's Card are documented here. Version numbers follow `package.json`.
 
+## 1.2.0
+
+### Added
+
+- A top-corner background settings button for administrators, with a localized floating dialog, image URL input, live preview, Save, Reset, and Cancel.
+- Shared persistence in the selected card's HA dashboard configuration. No preferences are stored in browser local storage. Reset removes the override and restores automatic city selection.
+- URL validation, image-load and save error handling, stale-preview cancellation, keyboard focus handling, and checks against concurrent dashboard edits.
+- Explicit read-only guidance for YAML-managed dashboards, editor previews, and unsupported or ambiguous card contexts.
+- Persistence tests covering nested and duplicate cards, permissions, reset, server errors, and configuration loaded by another device; browser checks for the complete modal flow.
+
+### Changed
+
+- Updated the runtime and package version to 1.2.0 and made the `dist/` layout explicit in `hacs.json`. The HACS manifest does not define a separate version field; Marketplace versions come from GitHub releases.
+- The demo now includes temporary background controls backed by simulated dashboard state, with an explicit notice that it does not change a real HA instance.
+
 ## 1.1.1
 
 ### Changed

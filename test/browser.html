@@ -63,9 +63,9 @@ try {
   assert(card.shadowRoot.querySelector('.photo').style.objectFit === 'contain', 'Satellite attribution never cropped');
   window.fetch = async () => ({ ok: true, json: async () => ({}) });
   card.setConfig({ image_provider: 'commons' }); await settle();
-  assert(card._status === 'empty' && card.shadowRoot.querySelector('button'), 'No aerial result offers translated retry');
+  assert(card._status === 'empty' && card.shadowRoot.querySelector('.status button'), 'No aerial result offers translated retry');
   window.fetch = async () => { throw new Error('offline'); };
-  card.shadowRoot.querySelector('button').click(); await settle();
+  card.shadowRoot.querySelector('.status button').click(); await settle();
   assert(card._status === 'error', 'Network failure shows error');
   let abortSignal;
   window.fetch = async (_url, { signal }) => { abortSignal = signal; return new Promise((_, reject) => signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true })); };

@@ -1,4 +1,5 @@
 {
   "name": "New Year's Card",
+  "content_in_root": false,
   "filename": "New_Year_Card.js"
 }
